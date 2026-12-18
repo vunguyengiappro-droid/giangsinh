@@ -78,7 +78,7 @@ const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const CT=Math.cos(.2),ST=Math.sin(.2),OM=.45;
 const F=n=>new Float32Array(n),U=n=>new Uint8Array(n);
 let W,H,dpr,cw,ch,R,cs,cs3,thh,N,LX,LY,LZ,NX,NZ,zb,cxS,cyS,PD,Jx,Jy,Jz,Jp,Jn,JVx,JVy,starX=0,starY=0,glow=0,X,Y,VX,VY,TS,K,PH,FS,SZ,AL,CR,CG,CB,idt,buf,flakes=[],SP=[],tg=[],T,capY=[0,0],bnd=[];
-let mode=0,t0=0,last=0,startAt=1.2,tForm=0,tFilm=0,reveal=0,cleared=false,lw=0,lh=0,rt;
+let LOD=0,feMs=16.7,lodAt=0,rawLast=0,mode=0,t0=0,last=0,startAt=1.2,tForm=0,tFilm=0,reveal=0,cleared=false,lw=0,lh=0,rt;
 const now=()=>(performance.now()-t0)/1000;
 let NDX,NDY,NDZ,NSX,NSY,NSZ,NFl,TPR,TPG,TPB,TKW=1,EX=0,EY=0,EZ=0,NY,Jl=0,GX=0,GY=0,GZ=0,GP=1,ORB=[],LGT=[];const GSC={};let DB=[0,0,0,0];
 
@@ -247,11 +247,15 @@ function layout(instant){
 function ep(vx,vy,vz,ca,sa,p){const z1=-vx*sa+vz*ca;EX=(vx*ca+vz*sa)*p;EY=-(vy*CT-z1*ST)*p;EZ=-(z1*CT+vy*ST)}
 /* một chiếc kim: nét thẳng có z-buffer, chuyển màu từ gốc sang đầu kim */
 function nline(x0,y0,z0,ex,ey,ez,r0,g0,b0,r1,g1,b1,a){
-  const n=Math.max(Math.abs(ex),Math.abs(ey))|0;if(n<1)return;
-  const sx=ex/n,sy=ey/n,sz=ez/n,mj=Math.abs(ex)>=Math.abs(ey)?0:1;
+  const ax=ex<0?-ex:ex,ay=ey<0?-ey:ey,n=(ax>ay?ax:ay)|0;if(n<1)return;
+  const inv=1/n,sx=ex*inv,sy=ey*inv,sz=ez*inv,dr=(r1-r0)*inv,dg=(g1-g0)*inv,db=(b1-b0)*inv,hz=ax>=ay,a24=a<<24,tk=TKW,xe=x0+ex,ye=y0+ey;
+  const ins=x0>=0&&xe>=0&&y0>=0&&ye>=0&&x0<cw-tk&&xe<cw-tk&&y0<ch-tk&&ye<ch-tk;
+  let x=x0,y=y0,z=z0,r=r0,g=g0,b=b0;
   for(let q=0;q<=n;q++){
-    const f=q/n,xx=(x0+sx*q)|0,yy=(y0+sy*q)|0,r=r0+(r1-r0)*f|0,g=g0+(g1-g0)*f|0,b=b0+(b1-b0)*f|0,c=(a<<24)|(b<<16)|(g<<8)|r,z=z0+sz*q;
-    for(let w=0;w<TKW;w++){const px=xx+(mj?w:0),py=yy+(mj?0:w);if(px<0||py<0||px>=cw||py>=ch)continue;const o=py*cw+px;if(z<=zb[o]){zb[o]=z;buf[o]=c}}
+    const c=a24|((b|0)<<16)|((g|0)<<8)|(r|0),xx=x|0,yy=y|0;
+    if(ins){const o=yy*cw+xx;if(z<=zb[o]){zb[o]=z;buf[o]=c}if(tk>1){const o2=hz?o+cw:o+1;if(z<=zb[o2]){zb[o2]=z;buf[o2]=c}}}
+    else for(let w=0;w<tk;w++){const px=xx+(hz?0:w),py=yy+(hz?w:0);if(px<0||py<0||px>=cw||py>=ch)continue;const o=py*cw+px;if(z<=zb[o]){zb[o]=z;buf[o]=c}}
+    x+=sx;y+=sy;z+=sz;r+=dr;g+=dg;b+=db;
   }
 }
 function parts(t,dt){
@@ -272,9 +276,10 @@ function parts(t,dt){
       q=Math.min(1,(t-ts)/1.6);
       let tx=Tx[i],ty=Ty[i],tvx=0,tvy=0;
       if(m3){pj(i,ca,sa);tx=Jx;ty=Jy;tvx=JVx;tvy=JVy;zd=Jz-(Tn[i]?thh*.06:0);pp=Jp;sh=.55+.45*Jn} /* cây xoay: đích di chuyển, hạt bám theo cả vận tốc */
-      const k=K[i],al=PH[i]>3.14?.35:-.35,dx=tx-x,dy=ty-y; /* lực xoáy nhẹ để hạt cuộn vòng khi hội tụ */
+      let snp=0;if(m3&&q>=1){snp=(t-ts-1.6)*1.25;if(snp>1)snp=1}
+      if(snp>=1){x=tx;y=ty;vx=tvx;vy=tvy}else{const k=K[i],al=PH[i]>3.14?.35:-.35,dx=tx-x,dy=ty-y; /* lực xoáy nhẹ để hạt cuộn vòng khi hội tụ */
       vx+=((dx-al*dy)*k+(tvx-vx)*9)*dt;vy+=((dy+al*dx)*k+(tvy-vy)*9)*dt;
-      x+=vx*dt;y+=vy*dt;
+      x+=vx*dt;y+=vy*dt;if(snp>0){x+=(tx-x)*snp;y+=(ty-y)*snp}}
     }
     X[i]=x;Y[i]=y;VX[i]=vx;VY[i]=vy;
     const e=q*q*(3-2*q),tw=Tw[i],mm=1+(sh-1)*e;
@@ -290,7 +295,7 @@ function parts(t,dt){
         let bx0=X0,bx1=X0,by0=Y0,by1=Y0;
         ep(dx,dy,dz,ca,sa,P);nline(X0,Y0,zd,EX,EY,EZ,r,g,b,tr,tgc,tb,a);
         bx0=Math.min(bx0,X0+EX);bx1=Math.max(bx1,X0+EX);by0=Math.min(by0,Y0+EY);by1=Math.max(by1,Y0+EY);
-        if(NFl[i]===1){
+        if(NFl[i]===1&&!(LOD&&(i&1))){
           const sx=NSX[i]*lf,sy=NSY[i]*lf,sz=NSZ[i]*lf;
           for(let sgn=-1;sgn<=1;sgn+=2){
             ep(dx*.85+sgn*sx,dy*.85+sgn*sy,dz*.85+sgn*sz,ca,sa,P);nline(X0,Y0,zd,EX,EY,EZ,r,g,b,tr,tgc,tb,a);
@@ -470,11 +475,13 @@ function frameTex(f){
   g.drawImage(im,sx,sy,sw,sh,ix,iy,iw,ih);
   return f.tex=c;
 }
-const FSL=10;
+const FSL=10,POOL=[],FI=[],FB=[],FF=[];let pn=0,fDirty=false,bkT=0;
+/* dựng sẵn tấm phim từng ảnh một lúc máy rảnh, để lúc cuộn phim bay không bị khựng khi tạo texture */
+function bakeFilm(){const id=++bkT;let k=0;const st=()=>{if(id!==bkT||k>=fEls.length)return;const f=fEls[k];if(frameTex(f)||f.im.complete)k++;setTimeout(st,24)};setTimeout(st,150)}
 function sizeFilm(){
   /* cuộn phim liền mạch: khung thu nhỏ vừa đủ để nối đuôi nhau, không chồng lên nhau cũng không hở */
   FW=Math.max(92,Math.min(170,W*.3));FWS=Math.min(FW*.62,LH*thh/Math.max(1,fEls.length-1)*.97);FW=FWS/.62;FH=FW*1.25;
-  for(const f of fEls)f.tex=null;
+  for(const f of fEls)f.tex=null;bakeFilm();
   if(fbox){fbox.width=fboxB.width=cw;fbox.height=fboxB.height=ch}
   drawGround();
 }
@@ -744,33 +751,34 @@ function animGifts(t){
 }
 /* trình tự: cây đứng trên mảnh đất → cuộn phim uốn lượn bay tới, quấn quanh cây → các khung ảnh bị hút vào cây → phóng ra thành lá thư */
 function drawFilm(items){
+  if(!items.length&&!fDirty)return;
   const gB=fboxB.getContext('2d'),gF=fbox.getContext('2d');
   for(const g of [gB,gF]){g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cw,ch)}
+  fDirty=items.length>0;if(!fDirty)return;
   items.sort((a,b)=>a.z-b.z);
-  const sw=FW/FSL;
-  for(const pass of [0,1]){
-    const g=pass?gF:gB;
-    for(const ph of [0,1])for(const it of items){
-      if((it.back?0:1)!==pass)continue;
-      const tw=it.tex.width/FSL,srcW=Math.min(tw*(sw+.9)/sw,it.tex.width-it.i*tw),dw=srcW/tw*sw;
-      g.setTransform(dpr,0,0,dpr,0,0);g.translate(it.x,it.y);g.rotate(it.rr);g.scale(it.sc,it.sc);g.transform(it.M0,it.M1,it.M2,it.M3,0,0);
-      if(!ph){g.globalAlpha=it.op*.05;g.fillStyle='rgb(255,235,190)';g.fillRect(-sw/2-5,-FH/2-5,dw+10,FH+10);continue}
-      g.globalAlpha=it.op;g.drawImage(it.tex,it.i*tw,0,srcW,it.tex.height,-sw/2,-FH/2,dw,FH);
-      if(it.sv>.01){g.globalAlpha=it.op*it.sv;g.fillStyle='#000';g.fillRect(-sw/2,-FH/2,dw,FH)}
+  FB.length=0;FF.length=0;for(const it of items)(it.back?FB:FF).push(it);
+  const sw=FW/FSL,hh=FH/2;
+  for(let pass=0;pass<2;pass++){
+    const g=pass?gF:gB,L=pass?FF:FB;if(!L.length)continue;
+    g.fillStyle='rgb(255,235,190)';
+    for(const it of L){g.setTransform(it.a,it.b,it.c,it.d,it.e,it.f);g.globalAlpha=it.op*.05;g.fillRect(-sw/2-5,-hh-5,it.dw+10,FH+10)}
+    for(const it of L){
+      g.setTransform(it.a,it.b,it.c,it.d,it.e,it.f);g.globalAlpha=it.op;g.drawImage(it.tex,it.sx,0,it.sw,it.tex.height,-sw/2,-hh,it.dw,FH);
+      if(it.sv>.01){g.globalAlpha=it.op*it.sv;g.fillStyle='#000';g.fillRect(-sw/2,-hh,it.dw,FH)}
     }
     g.globalAlpha=1;
   }
 }
 function updLetters(t){
-  const on=mode===1&&t>tFilm;
-  lbox.classList.toggle('on',on);fbox.classList.toggle('on',on);fboxB.classList.toggle('on',on);grd.classList.toggle('on',mode===1);gfx.classList.toggle('on',mode===1);
+  const on=mode===1&&t>tFilm,fLive=on&&t-tFilm-.4<=8.4+(lt.length-1)*.07+.9;
+  lbox.classList.toggle('on',on);fbox.classList.toggle('on',fLive);fboxB.classList.toggle('on',fLive);grd.classList.toggle('on',mode===1);gfx.classList.toggle('on',mode===1);
   if(!on){for(const el of lEls)el.style.pointerEvents='none';return}
   const n=lt.length,s=t-tFilm-.4,ang=t*OM,ca=Math.cos(ang),sa=Math.sin(ang),bs=thh*.08/44;
   const T1=8,s2=T1+.4,pitch=FWS,D=(LA+LH)*thh,x0=Math.max(0,Math.min(1,s/T1)),h=D*(x0<1?(1-Math.cos(Math.PI*x0))/2*.5+Math.sin(Math.PI*x0/2)*.5:1);
-  const items=[],sw=FW/FSL,swp=FWS/FSL;
+  const items=FI,sw=FW/FSL,swp=FWS/FSL;items.length=0;pn=0;
   for(let k=0;k<n;k++){
     const fe=fEls[k],le=lEls[k],sig=h-k*pitch,ab=s-(s2+k*.07),u=Math.max(0,Math.min(1,ab/.8));
-    if(sig>=0&&u<1){
+    if(fLive&&sig>=0&&u<1){
       const tex=frameTex(fe);
       if(tex){
         const e=u*u*(3-2*u),w=u*2.2,k1=1-e,sc=1-.9*e,op=u>.8?(1-u)/.2:1,cw_=Math.cos(w),sw_=Math.sin(w),tot=CUM[CUM.length-1]*thh;
@@ -781,7 +789,11 @@ function updLetters(t){
           let x=QX,y=QY;
           if(u>0){const dx=QX-cxS,dy=QY-cyS;x=cxS+k1*(dx*cw_-dy*sw_);y=cyS+k1*(dx*sw_+dy*cw_)}
           const xd=Math.max(0,Math.min(1,(.12-QZ/thh)/.45)),sv=.45*xd*xd*(3-2*xd)*(1-u);
-          items.push({z:QZ,x,y,rr:u>0?w:0,sc,op,M0,M1,M2,M3,i,tex,sv,back:u>0?false:QZ<0});
+          const it=POOL[pn]||(POOL[pn]={});pn++;
+          const c0=u>0?cw_:1,s0=u>0?sw_:0,tw0=tex.width/FSL,srcW=Math.min(tw0*(sw+.9)/sw,tex.width-i*tw0);
+          it.z=QZ;it.tex=tex;it.sx=i*tw0;it.sw=srcW;it.dw=srcW/tw0*sw;it.op=op;it.sv=sv;it.back=u>0?false:QZ<0;
+          it.a=dpr*sc*(c0*M0-s0*M1);it.b=dpr*sc*(s0*M0+c0*M1);it.c=dpr*sc*(c0*M2-s0*M3);it.d=dpr*sc*(s0*M2+c0*M3);it.e=x*dpr;it.f=y*dpr;
+          items.push(it);
         }
       }
     }
@@ -795,11 +807,11 @@ function updLetters(t){
     le.style.pointerEvents=e>=1&&ob>.6?'auto':'none';
     le.style.transform='translate('+(cxS+(ax-cxS)*e)+'px,'+(cyS+(ay-cyS)*e-Math.sin(Math.PI*e)*thh*.14)+'px) translate(-50%,0) rotate('+(Math.sin(t*1.4+k*1.7)*5+(1-e)*540)+'deg) scale('+bs*p*(.15+.85*e)+')';
   }
-  drawFilm(items);
+  if(fLive||fDirty)drawFilm(items);
 }
 
 function frame(ts){
-  const t=(ts-t0)/1000,dt=Math.min(Math.max((ts-last)/1000,.001),1/30);last=ts;
+  const t=(ts-t0)/1000,dt=Math.min(Math.max((ts-last)/1000,.001),1/30);last=ts;if(mode===1&&t>tForm){feMs+=(Math.min(100,ts-rawLast)-feMs)*.04;if(feMs>27&&!LOD&&t-lodAt>2){LOD=1;lodAt=t}else if(feMs<19&&LOD&&t-lodAt>8){LOD=0;lodAt=t}}rawLast=ts;
   const goal=mode===0&&t>tForm?1:0;
   reveal+=(goal-reveal)*Math.min(1,dt*(goal?2.2:6));
   if(reveal>.999)reveal=1;
